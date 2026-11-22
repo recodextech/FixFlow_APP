@@ -8,13 +8,16 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../models/process.dart';
+import '../models/subscription.dart';
 import '../models/worker.dart';
 import '../utils/job_start_picker.dart';
 import '../providers/language_provider.dart';
 import '../services/api_service.dart';
 import '../services/job_photo_upload.dart';
+import '../services/subscription_store.dart';
 import '../theme.dart';
 import 'location_picker_screen.dart';
+import 'subscription_screen.dart';
 import '../utils/device_location.dart';
 import '../widgets/app_toast.dart';
 
@@ -255,6 +258,7 @@ class _CreateProcessDialogState extends State<CreateProcessDialog> {
     _categoriesFuture = ApiService().getCategories(accountId: widget.accountId);
     _loadCashWallet();
     _setInitialLocationFromDevice();
+    SubscriptionStore.instance.refresh(contractorId: widget.contractorId);
   }
 
   Future<void> _setInitialLocationFromDevice() async {
@@ -376,10 +380,125 @@ class _CreateProcessDialogState extends State<CreateProcessDialog> {
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
+      if (e is ApiException && e.isQuotaExceeded) {
+        setState(() => _isSubmitting = false);
+        // The cached count is stale if the backend refused the job.
+        SubscriptionStore.instance.refresh(contractorId: widget.contractorId);
+        await _showQuotaExceededDialog(e.remaining);
+        return;
+      }
       AppToast.fromError(e, loc: _loc, fallback: _loc.error);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  /// Shown when the backend refuses a job with HTTP 402
+  /// `SUBSCRIPTION_QUOTA_EXCEEDED`.
+  Future<void> _showQuotaExceededDialog(int? remaining) async {
+    final loc = _loc;
+    final openSubscription = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.block, color: AppColors.orange),
+        title: Text(loc.jobLimitReached),
+        content: Text(loc.jobLimitReachedMessage(remaining)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(loc.cancel),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(loc.buyAddon),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.orange,
+              foregroundColor: Colors.white,
+            ),
+            child: Text(loc.upgrade),
+          ),
+        ],
+      ),
+    );
+    if (openSubscription != true || !mounted) return;
+    await SubscriptionScreen.open(context, contractorId: widget.contractorId);
+    if (!mounted) return;
+    SubscriptionStore.instance.refresh(contractorId: widget.contractorId);
+  }
+
+  /// Jobs left this period. Hidden until the subscription has loaded.
+  Widget _buildQuotaBanner() {
+    return ValueListenableBuilder<Subscription?>(
+      valueListenable: SubscriptionStore.instance.subscription,
+      builder: (context, subscription, _) {
+        if (subscription == null) return const SizedBox.shrink();
+        final remaining = subscription.remainingJobs;
+        final exhausted = remaining <= 0;
+        final color = exhausted
+            ? AppColors.red
+            : remaining <= 1
+            ? AppColors.warning
+            : AppColors.green;
+        final background = exhausted
+            ? AppColors.redPale
+            : remaining <= 1
+            ? AppColors.warningPale
+            : AppColors.greenPale;
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Material(
+            color: background,
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => SubscriptionScreen.open(
+                context,
+                contractorId: widget.contractorId,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.confirmation_number_outlined,
+                      size: 18,
+                      color: color,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _loc.jobsRemaining(remaining),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: color,
+                        ),
+                      ),
+                    ),
+                    if (exhausted)
+                      Text(
+                        _loc.upgrade,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: color,
+                        ),
+                      ),
+                    Icon(Icons.chevron_right, size: 18, color: color),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _selectStartTime() async {
@@ -436,6 +555,7 @@ class _CreateProcessDialogState extends State<CreateProcessDialog> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildHeader(),
+                  _buildQuotaBanner(),
                   const SizedBox(height: 16),
                   _buildSectionLabel(loc.jobDetails),
                   const SizedBox(height: 12),

@@ -1894,6 +1894,237 @@ class AppLocalizations {
             : 'This job has changed. Refresh and try again';
     }
   }
+
+  // SUBSCRIPTION
+
+  String get subscription {
+    if (isSinhala) return 'දායකත්වය';
+    return 'Subscription';
+  }
+
+  String get subscriptionSubtitle {
+    if (isSinhala) return 'ඔබේ සැලැස්ම සහ මාසික රැකියා සීමාව';
+    return 'Your plan and monthly job quota';
+  }
+
+  String get jobQuota {
+    if (isSinhala) return 'රැකියා සීමාව';
+    return 'Job quota';
+  }
+
+  String jobsUsed(int used, int total) {
+    if (isSinhala) return 'රැකියා $total න් $used ක් භාවිතා කර ඇත';
+    return '$used / $total jobs used';
+  }
+
+  String resetsOn(String date) {
+    if (isSinhala) return '$date දින යළි පිහිටුවේ';
+    return 'Resets on $date';
+  }
+
+  String planEndsOn(String date) {
+    if (isSinhala) {
+      return '$date දින අවසන් වේ. ඊළඟ මාසයට නොගෙවුවහොත් නොමිලේ සැලැස්මට මාරු වේ.';
+    }
+    return 'Ends on $date. Pay for next month to keep it, or you\'ll move to the Free plan.';
+  }
+
+  String addonJobsUntil(int remaining, int total, String date) {
+    if (isSinhala) return 'අමතර රැකියා $total න් $remaining ක් $date දක්වා ඉතිරියි';
+    return '$remaining of $total add-on jobs left until $date';
+  }
+
+  String jobsRemaining(int remaining) {
+    if (isSinhala) return 'ඉතිරි රැකියා: $remaining';
+    return '$remaining jobs left';
+  }
+
+  String get choosePlan {
+    if (isSinhala) return 'සැලැස්මක් තෝරන්න';
+    return 'Plans';
+  }
+
+  String get extraJobs {
+    if (isSinhala) return 'අමතර රැකියා';
+    return 'Extra jobs';
+  }
+
+  String get extraJobsSubtitle {
+    if (isSinhala) return 'මෙම කාලපරිච්ඡේදයට පමණක් වලංගු වේ';
+    return 'Valid for the current period only';
+  }
+
+  String jobsPerMonth(int count) {
+    if (isSinhala) return 'මසකට රැකියා $count';
+    return '$count jobs / month';
+  }
+
+  String get perMonth {
+    if (isSinhala) return '/ මසකට';
+    return '/ month';
+  }
+
+  String get free {
+    if (isSinhala) return 'නොමිලේ';
+    return 'Free';
+  }
+
+  String get currentPlan {
+    if (isSinhala) return 'වත්මන් සැලැස්ම';
+    return 'Current plan';
+  }
+
+  String get subscribe {
+    if (isSinhala) return 'දායක වන්න';
+    return 'Subscribe';
+  }
+
+  String get upgrade {
+    if (isSinhala) return 'උසස් කරන්න';
+    return 'Upgrade';
+  }
+
+  String get switchPlan {
+    if (isSinhala) return 'මාරු කරන්න';
+    return 'Switch';
+  }
+
+  String buyMoreJobs(int count) {
+    if (isSinhala) return 'තවත් රැකියා $count ක් මිලදී ගන්න';
+    return 'Buy $count more jobs';
+  }
+
+  String get buyAddon {
+    if (isSinhala) return 'අමතර රැකියා මිලදී ගන්න';
+    return 'Buy add-on';
+  }
+
+  String get couldNotLoadSubscription {
+    if (isSinhala) return 'දායකත්වය පූරණය කළ නොහැකි විය';
+    return 'Could not load your subscription';
+  }
+
+  String get sampleDataNotice {
+    if (isSinhala) return 'සේවාදායකය නොමැත. නියැදි දත්ත පෙන්වයි.';
+    return 'Server unavailable. Showing sample data.';
+  }
+
+  String get jobLimitReached {
+    if (isSinhala) return 'රැකියා සීමාවට ළඟා විය';
+    return 'Job limit reached';
+  }
+
+  String usedAllJobs(int total) {
+    if (isSinhala) {
+      return 'ඔබ රැකියා $total ම භාවිතා කර ඇත. තවත් රැකියා පළ කිරීමට සැලැස්මක් හෝ අමතර රැකියා ලබා ගන්න.';
+    }
+    return 'You\'ve used all $total jobs. Get a plan or extra jobs to post more.';
+  }
+
+  String get freePlan {
+    if (isSinhala) return 'නොමිලේ සැලැස්ම';
+    return 'Free plan';
+  }
+
+  String freePlanJobsLeft(int remaining) {
+    if (isSinhala) {
+      return 'ඉතිරි රැකියා $remaining යි. තවත් රැකියා සඳහා දායක වන්න.';
+    }
+    return '$remaining jobs left. Subscribe to get more jobs.';
+  }
+
+  String get getMoreJobs {
+    if (isSinhala) return 'තවත් රැකියා';
+    return 'Get more jobs';
+  }
+
+  String jobLimitReachedMessage(int? remaining) {
+    final left = remaining ?? 0;
+    if (isSinhala) {
+      return 'මෙම මාසයේ ඔබට ඉතිරිව ඇත්තේ රැකියා $left ක් පමණි. තවත් රැකියා පළ කිරීමට ඔබේ සැලැස්ම උසස් කරන්න හෝ අමතර රැකියා මිලදී ගන්න.';
+    }
+    return 'You have $left jobs left this month. Upgrade your plan or buy extra jobs to post more.';
+  }
+
+  String subscriptionStatusLabel(String status) {
+    switch (status.toUpperCase()) {
+      case 'ACTIVE':
+        return isSinhala ? 'සක්‍රියයි' : 'Active';
+      case 'ENDED':
+        return isSinhala ? 'අවසන්' : 'Ended';
+      default:
+        return status;
+    }
+  }
+
+  String get payByBankTransfer {
+    if (isSinhala) return 'බැංකු මාරුවෙන් ගෙවන්න';
+    return 'Pay by bank transfer';
+  }
+
+  String bankTransferIntro(String amount, String item) {
+    if (isSinhala) return '$item සඳහා $amount පහත ගිණුමට මාරු කරන්න.';
+    return 'Transfer $amount for $item to the account below.';
+  }
+
+  String get bankName {
+    if (isSinhala) return 'බැංකුව';
+    return 'Bank';
+  }
+
+  String get accountName {
+    if (isSinhala) return 'ගිණුමේ නම';
+    return 'Account name';
+  }
+
+  String get accountNumber {
+    if (isSinhala) return 'ගිණුම් අංකය';
+    return 'Account number';
+  }
+
+  String get branch {
+    if (isSinhala) return 'ශාඛාව';
+    return 'Branch';
+  }
+
+  String get paymentReference {
+    if (isSinhala) return 'ගෙවීම් යොමු අංකය';
+    return 'Payment reference';
+  }
+
+  String get paymentReferenceHint {
+    if (isSinhala) {
+      return 'ඔබේ ගෙවීම හඳුනා ගැනීමට අපට හැකි වන පරිදි මාරු කිරීමේ විස්තරයට මෙම යොමු අංකය එක් කරන්න.';
+    }
+    return 'Add this reference to the transfer description so we can match your payment.';
+  }
+
+  String get bankTransferActivationNote {
+    if (isSinhala) {
+      return 'අපි මාරුව තහවුරු කළ පසු (සාමාන්‍යයෙන් එක් ව්‍යාපාරික දිනයක් ඇතුළත) ඔබේ සැලැස්ම සක්‍රිය වේ. එය සූදානම් වූ විට අපි ඔබට දැනුම් දෙන්නෙමු.';
+    }
+    return 'Your plan is updated once we confirm the transfer, usually within one business day. We\'ll notify you when it\'s done.';
+  }
+
+  String get bankDetailsUnavailable {
+    if (isSinhala) return 'බැංකු විස්තර දැනට ලබා ගත නොහැක. පසුව නැවත උත්සාහ කරන්න.';
+    return 'Bank details aren\'t available right now. Please try again later.';
+  }
+
+  String copiedToClipboard(String label) {
+    if (isSinhala) return '$label පිටපත් කරන ලදී';
+    return '$label copied';
+  }
+
+  String get payNextMonth {
+    if (isSinhala) return 'ඊළඟ මාසයට ගෙවන්න';
+    return 'Pay next month';
+  }
+
+  String prepaidMonths(int count) {
+    if (isSinhala) return 'ඉදිරි මාස $count ක් සඳහා ගෙවා ඇත';
+    return count == 1 ? 'Next month is paid' : 'Paid for the next $count months';
+  }
 }
 
 class AppLocalizationsDelegate {

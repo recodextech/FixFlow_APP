@@ -9,6 +9,7 @@ import '../providers/worker_provider.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
 import '../services/preferences_service.dart';
+import '../services/session_guard.dart';
 import '../theme.dart';
 import 'home_screen.dart';
 import 'profile_photo_upload_screen.dart';
@@ -307,7 +308,15 @@ class _CreateUserScreenState extends State<CreateUserScreen> {
           contractor: accounts.contractor,
         );
         latestAccounts = accounts;
-      } catch (_) {}
+      } catch (_) {
+        // Can't confirm the user's accounts: don't let them into the app.
+        if (!mounted) return;
+        final loc = AppLocalizations.of(
+          context.read<LanguageProvider>().locale,
+        );
+        await signOutToLogin(message: loc.failedToLoadAccount);
+        return;
+      }
 
       if (!mounted) return;
 

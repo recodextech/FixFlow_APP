@@ -8,6 +8,7 @@ import '../providers/contractor_provider.dart';
 import '../providers/language_provider.dart';
 import '../services/preferences_service.dart';
 import '../services/api_service.dart';
+import '../services/subscription_store.dart';
 import '../theme.dart';
 import '../utils/job_start_picker.dart';
 import '../utils/live_refresh_mixin.dart';
@@ -17,6 +18,7 @@ import '../widgets/profile_avatar.dart';
 import '../widgets/pull_to_refresh.dart';
 import '../widgets/rate_worker_sheet.dart';
 import '../widgets/star_rating.dart';
+import '../widgets/subscription_prompt.dart';
 import '../l10n/app_localizations.dart';
 import 'contractor_info_screen.dart';
 import 'contractor_widgets.dart';
@@ -61,6 +63,7 @@ class _ContractorProfileScreenState extends State<ContractorProfileScreen>
     );
     _activeProcessesFuture = _loadActiveProcesses();
     _openCreateJobIfNoJobs(_activeProcessesFuture);
+    SubscriptionStore.instance.refresh(contractorId: widget.contractorId);
     startLiveRefresh();
   }
 
@@ -182,6 +185,8 @@ class _ContractorProfileScreenState extends State<ContractorProfileScreen>
 
     if (!mounted || isCreated != true) return;
 
+    // the new process used a job, so the top prompt may need to show
+    SubscriptionStore.instance.refresh(contractorId: widget.contractorId);
     setState(() {
       _activeProcessesFuture = _loadActiveProcesses();
     });
@@ -780,6 +785,7 @@ class _ContractorProfileScreenState extends State<ContractorProfileScreen>
                   ),
                 ],
               ),
+              _HeaderSubscriptionPrompt(contractorId: contractor.id),
             ],
           ),
         ),
@@ -1538,6 +1544,25 @@ class _ContractorProfileScreenState extends State<ContractorProfileScreen>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// [SubscriptionPrompt] with the gap above it, only when the prompt shows.
+class _HeaderSubscriptionPrompt extends StatelessWidget {
+  final String contractorId;
+
+  const _HeaderSubscriptionPrompt({required this.contractorId});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: SubscriptionStore.instance.subscription,
+      builder: (context, subscription, child) =>
+          subscriptionPromptFor(subscription) == null
+          ? const SizedBox.shrink()
+          : Padding(padding: const EdgeInsets.only(top: 16), child: child),
+      child: SubscriptionPrompt(contractorId: contractorId),
     );
   }
 }

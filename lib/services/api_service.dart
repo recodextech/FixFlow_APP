@@ -10,6 +10,7 @@ import '../models/process.dart';
 import '../models/worker_assigned_job.dart';
 import '../models/worker_job_suggestion.dart';
 import '../models/job_images.dart';
+import '../models/subscription.dart';
 import '../utils/job_start_picker.dart';
 import 'auth_service.dart';
 import 'preferences_service.dart';
@@ -18,22 +19,45 @@ class ApiException implements Exception {
   /// Backend code for job state conflicts (claim taken, not approved, already rated...)
   static const int conflictCode = 400001;
 
+  /// The contractor has no job slots left this period (HTTP 402).
+  static const String quotaExceededCode = 'SUBSCRIPTION_QUOTA_EXCEEDED';
+
   final int? statusCode;
   final int? code;
+
+  /// Non-numeric backend error code, e.g. [quotaExceededCode].
+  final String? errorCode;
   final String message;
   final String? trace;
   final String? debug;
+
+  /// The decoded error body, for fields specific to one error.
+  final Map<String, dynamic>? data;
 
   const ApiException({
     required this.message,
     this.statusCode,
     this.code,
+    this.errorCode,
     this.trace,
     this.debug,
+    this.data,
   });
 
   /// The action is no longer possible because the job changed state.
   bool get isConflict => statusCode == 409 || code == conflictCode;
+
+  bool get isQuotaExceeded =>
+      errorCode == quotaExceededCode ||
+      (statusCode == 402 && errorCode == null);
+
+  /// Jobs left this period, sent with [quotaExceededCode].
+  int? get remaining {
+    final details = data?['details'];
+    final value = details is Map ? details['remaining'] : data?['remaining'];
+    if (value is num) return value.toInt();
+    return int.tryParse('${value ?? ''}');
+  }
 
   @override
   String toString() => message;
@@ -189,16 +213,33 @@ class ApiService {
   }) {
     String message = fallbackMessage;
     int? code;
+    String? errorCode;
     String? trace;
     String? debug;
+    Map<String, dynamic>? data;
 
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
+        data = decoded;
         final description = decoded['description']?.toString().trim();
         final apiMessage = decoded['message']?.toString().trim();
         final rawCode = decoded['code'];
         code = rawCode is num ? rawCode.toInt() : int.tryParse('$rawCode');
+        final details = decoded['details'];
+        for (final value in [
+          rawCode,
+          decoded['error_code'],
+          decoded['error'],
+          if (details is Map) details['error'],
+        ]) {
+          if (value is String &&
+              value.isNotEmpty &&
+              int.tryParse(value) == null) {
+            errorCode = value;
+            break;
+          }
+        }
         trace = decoded['trace']?.toString();
         debug = decoded['debug']?.toString();
 
@@ -219,8 +260,10 @@ class ApiService {
       message: message,
       statusCode: response.statusCode,
       code: code,
+      errorCode: errorCode,
       trace: trace,
       debug: debug,
+      data: data,
     );
   }
 
@@ -1406,6 +1449,100 @@ class ApiService {
       print('Error deleting contractor process: $e');
       rethrow;
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Contractor subscriptions (payment-engine)
+  // ---------------------------------------------------------------------------
+
+  /// Active plans of [kind] ([PlanKind.subscription] or [PlanKind.addon]),
+  /// priced in the account's preferred currency.
+  Future<List<Plan>> getPlans({
+    String kind = PlanKind.subscription,
+    String? accountId,
+  }) async {
+    final response = await _sendWithAuthRetry(
+      method: 'GET',
+      uri: Uri.parse(
+        '$_gatewayUrl$_paymentPath/subscription/plans',
+      ).replace(queryParameters: {'kind': kind}),
+      accountId: accountId,
+      traceId: _buildTraceId(),
+    );
+
+    if (response.statusCode != 200) {
+      throw _buildApiException(
+        fallbackMessage: 'Failed to load plans',
+        response: response,
+      );
+    }
+
+    final data = jsonDecode(response.body);
+    final List<dynamic> list;
+    if (data is List) {
+      list = data;
+    } else if (data is Map<String, dynamic>) {
+      list = data['plans'] as List<dynamic>? ?? const [];
+    } else {
+      list = const [];
+    }
+    return list
+        .map((json) => Plan.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// The contractor's current subscription and quota. The backend creates
+  /// a FREE subscription on first read.
+  Future<Subscription> getSubscription({
+    required String contractorId,
+    String? accountId,
+  }) async {
+    final response = await _sendWithAuthRetry(
+      method: 'GET',
+      uri: Uri.parse(
+        '$_gatewayUrl$_paymentPath/contractor/$contractorId/subscription',
+      ),
+      accountId: accountId,
+      traceId: _buildTraceId(),
+    );
+
+    if (response.statusCode != 200) {
+      throw _buildApiException(
+        fallbackMessage: 'Failed to load subscription',
+        response: response,
+      );
+    }
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final inner = data['subscription'];
+    return Subscription.fromJson(inner is Map<String, dynamic> ? inner : data);
+  }
+
+  /// Bank account to transfer plan and add-on payments to, with the
+  /// contractor's payment reference.
+  Future<BankTransferDetails> getBankTransferDetails({
+    required String contractorId,
+    String? accountId,
+  }) async {
+    final response = await _sendWithAuthRetry(
+      method: 'GET',
+      uri: Uri.parse(
+        '$_gatewayUrl$_paymentPath/contractor/$contractorId/subscription/bank-transfer',
+      ),
+      accountId: accountId,
+      traceId: _buildTraceId(),
+    );
+
+    if (response.statusCode != 200) {
+      throw _buildApiException(
+        fallbackMessage: 'Failed to load bank details',
+        response: response,
+      );
+    }
+
+    return BankTransferDetails.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
   }
 
   // ---------------------------------------------------------------------------

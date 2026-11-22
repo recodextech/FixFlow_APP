@@ -8,6 +8,7 @@ import '../providers/language_provider.dart';
 import '../services/api_service.dart';
 import '../services/job_photo_upload.dart';
 import '../services/preferences_service.dart';
+import '../services/session_guard.dart';
 import '../theme.dart';
 import 'home_screen.dart';
 import '../widgets/app_toast.dart';
@@ -102,24 +103,33 @@ class _ProfilePhotoUploadScreenState extends State<ProfilePhotoUploadScreen> {
         photoBase64: photoBase64,
       );
 
+      if (mounted) {
+        AppToast.success(loc.profilePhotoUpdated);
+      }
+    } catch (e) {
+      // A failed photo upload is not fatal; the user can retry from profile.
+      if (mounted) {
+        AppToast.fromError(e, loc: loc, fallback: loc.failedToUploadPhoto);
+      }
+    }
+
+    // Refresh accounts (picks up the new photo URL). If this fails we can't
+    // confirm the user's accounts, so sign out instead of entering the app.
+    try {
       final accounts = await ApiService().getUserAccounts();
       PreferencesService().loadUserAccounts(
         userId: accounts.userId,
         worker: accounts.worker,
         contractor: accounts.contractor,
       );
+    } catch (_) {
+      if (mounted) setState(() => _isUploading = false);
+      await signOutToLogin(message: loc.failedToLoadAccount);
+      return;
+    }
 
-      if (mounted) {
-        AppToast.success(loc.profilePhotoUpdated);
-      }
-    } catch (e) {
-      if (mounted) {
-        AppToast.fromError(e, loc: loc, fallback: loc.failedToUploadPhoto);
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isUploading = false);
-      }
+    if (mounted) {
+      setState(() => _isUploading = false);
     }
 
     if (mounted) {

@@ -1,13 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../screens/subscription_screen.dart';
 import '../widgets/app_toast.dart';
 import 'api_service.dart';
 import 'preferences_service.dart';
+import 'subscription_store.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -54,13 +57,31 @@ class NotificationService {
 
     FirebaseMessaging.onMessage.listen((message) {
       _messageController.add(message);
+      _refreshSubscriptionIfNeeded(message);
       _showForegroundMessage(message);
     });
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
       _messageController.add(message);
+      _refreshSubscriptionIfNeeded(message);
       _handleOpenedMessage(message);
     });
     _pendingMessage = await _messaging.getInitialMessage();
+  }
+
+  /// Push `type`s sent by payment-engine all start with this prefix:
+  /// subscription_activated, _renewed, _payment_due, _payment_received,
+  /// _expired, _addon_purchased, _quota_low, _quota_exhausted.
+  static const String _subscriptionTypePrefix = 'subscription_';
+  static const String _subscriptionScreen = 'subscription';
+
+  static bool _isSubscriptionMessage(RemoteMessage message) =>
+      (message.data['type']?.toString() ?? '').startsWith(
+        _subscriptionTypePrefix,
+      );
+
+  static void _refreshSubscriptionIfNeeded(RemoteMessage message) {
+    if (!_isSubscriptionMessage(message)) return;
+    SubscriptionStore.instance.refresh();
   }
 
   static Future<void> registerDeviceForActiveAccount() async {
@@ -97,7 +118,7 @@ class NotificationService {
     final message = _pendingMessage;
     _pendingMessage = null;
     if (message != null) {
-      _showForegroundMessage(message);
+      _handleOpenedMessage(message);
     }
   }
 
@@ -116,8 +137,45 @@ class NotificationService {
   }
 
   static void _handleOpenedMessage(RemoteMessage message) {
-    // The payload is available here for routing to a job or process screen.
-    // Keep the notification visible until that route is implemented.
+    if (message.data['screen']?.toString() == _subscriptionScreen) {
+      unawaited(_openSubscriptionScreen());
+      return;
+    }
+    // Other payloads can route to a job or process screen later. Keep the
+    // notification visible until those routes are implemented.
     _showForegroundMessage(message);
+  }
+
+  /// Opens [SubscriptionScreen] once a contractor is signed in. On a cold
+  /// start the session is still loading, so this waits for it briefly.
+  static Future<void> _openSubscriptionScreen() async {
+    const step = Duration(milliseconds: 500);
+    const attempts = 30;
+    for (var i = 0; i < attempts; i++) {
+      final navigator = AppToast.navigatorKey.currentState;
+      final contractorId = PreferencesService().getContractorId();
+      if (navigator != null &&
+          contractorId != null &&
+          contractorId.isNotEmpty) {
+        // Don't stack a second copy when one is already on top.
+        var alreadyOpen = false;
+        navigator.popUntil((route) {
+          alreadyOpen = route.settings.name == SubscriptionScreen.routeName;
+          return true;
+        });
+        if (alreadyOpen) {
+          SubscriptionStore.instance.refresh(contractorId: contractorId);
+          return;
+        }
+        await navigator.push(
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: SubscriptionScreen.routeName),
+            builder: (_) => SubscriptionScreen(contractorId: contractorId),
+          ),
+        );
+        return;
+      }
+      await Future<void>.delayed(step);
+    }
   }
 }

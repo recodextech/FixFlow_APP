@@ -6,16 +6,19 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../models/contractor.dart';
 import '../l10n/app_localizations.dart';
+import '../models/subscription.dart';
 import '../models/wallet.dart';
 import '../providers/contractor_provider.dart';
 import '../providers/language_provider.dart';
 import '../services/api_service.dart';
 import '../services/job_photo_upload.dart';
 import '../services/preferences_service.dart';
+import '../services/subscription_store.dart';
 import '../theme.dart';
 import '../utils/performance_utils.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/wallet_card.dart';
+import 'subscription_screen.dart';
 
 class Debouncer {
   final Duration delay;
@@ -71,6 +74,7 @@ class _ContractorInfoScreenState extends State<ContractorInfoScreen> {
     _walletsFuture = ApiService().getWallets(
       accountId: PreferencesService().getAccountId(),
     );
+    SubscriptionStore.instance.refresh(contractorId: widget.contractorId);
   }
 
   AppLocalizations get _loc => AppLocalizations.of(
@@ -608,6 +612,8 @@ class _ContractorInfoScreenState extends State<ContractorInfoScreen> {
                           ),
                         ),
                         const SizedBox(height: 20),
+                        _buildSubscriptionTile(loc),
+                        const SizedBox(height: 20),
                         // Wallet Points section
                         Container(
                           decoration: BoxDecoration(
@@ -675,6 +681,85 @@ class _ContractorInfoScreenState extends State<ContractorInfoScreen> {
           );
         },
       ),
+    );
+  }
+
+  /// Plan and quota summary; opens [SubscriptionScreen].
+  Widget _buildSubscriptionTile(AppLocalizations loc) {
+    return ValueListenableBuilder<Subscription?>(
+      valueListenable: SubscriptionStore.instance.subscription,
+      builder: (context, subscription, _) {
+        final subtitle = subscription == null
+            ? loc.subscriptionSubtitle
+            : loc.jobsUsed(subscription.usedJobs, subscription.totalJobs);
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => SubscriptionScreen.open(
+              context,
+              contractorId: widget.contractorId,
+            ),
+            child: Ink(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 12,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+                color: Colors.white,
+              ),
+              padding: const EdgeInsets.all(18),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.orangePale,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.workspace_premium_outlined,
+                      color: AppColors.orange,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          subscription == null
+                              ? loc.subscription
+                              : '${loc.subscription} · ${subscription.plan.code}',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.text,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitle,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.text3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, color: AppColors.text3),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
