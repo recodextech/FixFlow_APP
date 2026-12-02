@@ -580,10 +580,10 @@ class _AboutUsCard extends StatelessWidget {
               _ContactTile(
                 icon: Icons.email_rounded,
                 label: loc.email,
-                value: 'inquiries@noventispvt.com',
+                value: 'support@noventispvt.com',
                 actionLabel: loc.tapToCopy,
                 trailingIcon: Icons.copy_rounded,
-                onTap: () => _copyEmail(context, 'inquiries@noventispvt.com'),
+                onTap: () => _copyEmail(context, 'support@noventispvt.com'),
               ),
             ],
           ),
