@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 import '../theme.dart';
 import '../services/auth_service.dart';
@@ -20,8 +21,12 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  // Raise the version whenever the agreement text changes, so everyone accepts the new text.
+  // Keep it in step with the website copy (noventis-website src/data/fixflowAgreement.ts).
   static const String _agreementAcceptanceKey =
-      'fixflow_user_agreement_accepted_v1';
+      'fixflow_user_agreement_accepted_v2';
+  static const String _agreementUrl =
+      'https://noventispvt.com/products/fixflow/agreement';
 
   bool _isLoading = false;
   bool _hasAcceptedAgreement = false;
@@ -141,11 +146,18 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 12),
                 Text(loc.agreementContent6),
                 Text(loc.agreementDesc6),
+                const SizedBox(height: 12),
+                Text(loc.agreementContent7),
+                Text(loc.agreementDesc7),
               ],
             ),
           ),
         ),
         actions: [
+          TextButton(
+            onPressed: _openAgreementOnWebsite,
+            child: Text(loc.readAgreementOnWebsite),
+          ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(loc.close),
@@ -153,6 +165,22 @@ class _LoginScreenState extends State<LoginScreen> {
         ],
       ),
     );
+  }
+
+  /// Opens the published agreement in the language the app is using.
+  Future<void> _openAgreementOnWebsite() async {
+    final uri = Uri.parse(
+      _agreementUrl,
+    ).replace(queryParameters: _loc.isSinhala ? const {'lang': 'si'} : null);
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && mounted) {
+      AppToast.error(_loc.couldNotOpenAgreement);
+    }
   }
 
   Future<void> _signInWithGoogle() async {

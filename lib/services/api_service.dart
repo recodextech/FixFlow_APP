@@ -1518,16 +1518,44 @@ class ApiService {
     return Subscription.fromJson(inner is Map<String, dynamic> ? inner : data);
   }
 
-  /// Bank account to transfer plan and add-on payments to, with the
-  /// contractor's payment reference.
-  Future<BankTransferDetails> getBankTransferDetails({
+  /// Starts a card payment (PayHere) for a plan or add-on pack. Returns the
+  /// payment object for `PayHere.startPayment`. Monthly plans come back as
+  /// recurring payments that renew each month.
+  Future<Map<String, dynamic>> startPayHereCheckout({
+    required String contractorId,
+    required String planCode,
+    String? accountId,
+  }) async {
+    final response = await _sendWithAuthRetry(
+      method: 'POST',
+      uri: Uri.parse(
+        '$_gatewayUrl$_paymentPath/contractor/$contractorId/subscription/payhere/checkout',
+      ),
+      accountId: accountId,
+      traceId: _buildTraceId(),
+      body: jsonEncode({'plan_code': planCode}),
+    );
+
+    if (response.statusCode != 200) {
+      throw _buildApiException(
+        fallbackMessage: 'Failed to start card payment',
+        response: response,
+      );
+    }
+
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  /// Stops the card payments renewing the monthly plan. The plan stays until
+  /// the paid month ends.
+  Future<Subscription> cancelAutoRenew({
     required String contractorId,
     String? accountId,
   }) async {
     final response = await _sendWithAuthRetry(
-      method: 'GET',
+      method: 'POST',
       uri: Uri.parse(
-        '$_gatewayUrl$_paymentPath/contractor/$contractorId/subscription/bank-transfer',
+        '$_gatewayUrl$_paymentPath/contractor/$contractorId/subscription/auto-renew/cancel',
       ),
       accountId: accountId,
       traceId: _buildTraceId(),
@@ -1535,14 +1563,14 @@ class ApiService {
 
     if (response.statusCode != 200) {
       throw _buildApiException(
-        fallbackMessage: 'Failed to load bank details',
+        fallbackMessage: 'Failed to cancel automatic renewal',
         response: response,
       );
     }
 
-    return BankTransferDetails.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final inner = data['subscription'];
+    return Subscription.fromJson(inner is Map<String, dynamic> ? inner : data);
   }
 
   // ---------------------------------------------------------------------------

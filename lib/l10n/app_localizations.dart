@@ -1534,6 +1534,28 @@ class AppLocalizations {
     return 'Contractors must provide a safe work environment and take appropriate action if a worker may be at risk. Workers should stop unsafe work and seek appropriate help. The worker and contractor are responsible for resolving disputes between them; FixFlow is not responsible for their work relationship except where applicable law says otherwise.';
   }
 
+  String get agreementContent7 {
+    if (isSinhala) return 'පරිශීලකයින් අතර වැඩ සඳහා NOVENTIS වගකිව යුතු නොවේ';
+    return 'NOVENTIS is not liable for work between users';
+  }
+
+  String get agreementDesc7 {
+    if (isSinhala) {
+      return 'FixFlow ක්‍රියාත්මක කරනු ලබන්නේ NOVENTIS (PVT) LTD විසිනි. නීතියෙන් අවසර දී ඇති උපරිම ප්‍රමාණයට, සේවකයින් සහ කොන්ත්‍රාත්කරුවන් අතර වැඩ, හැසිරීම, ගෙවීම් හෝ ආරවුල් හේතුවෙන් ඇති වන කිසිදු පාඩුවක්, හානියක්, තුවාලයක්, වියදමක් හෝ හිමිකම් පෑමක් සඳහා NOVENTIS වගකිව යුතු නොවේ. සෑම සේවකයෙකුම සහ කොන්ත්‍රාත්කරුවෙකුම තමන්ගේම වැඩ, හැසිරීම හෝ මෙම ගිවිසුම උල්ලංඝනය කිරීම නිසා ඇති වන ඕනෑම හිමිකම් පෑමක්, පාඩුවක් හෝ වියදමක් සඳහා NOVENTIS ට වන්දි ගෙවීමට එකඟ වේ. FixFlow භාවිතා කිරීමෙන් noventispvt.com හි පළ කර ඇති NOVENTIS නියමයන් සහ කොන්දේසි සහ පෞද්ගලිකත්ව ප්‍රතිපත්තිය ද පිළිගනු ලැබේ.';
+    }
+    return 'FixFlow is operated by NOVENTIS (PVT) LTD. To the fullest extent permitted by law, NOVENTIS is not liable for any loss, damage, injury, cost, or claim arising from work, conduct, payments, or disputes between workers and contractors. Each worker and contractor agrees to indemnify NOVENTIS, meaning to cover it for any claim, loss, or cost that results from their own work, conduct, or breach of this agreement. Using FixFlow also means accepting the NOVENTIS Terms & Conditions and Privacy Policy published at noventispvt.com.';
+  }
+
+  String get readAgreementOnWebsite {
+    if (isSinhala) return 'වෙබ් අඩවියේ කියවන්න';
+    return 'Read on the website';
+  }
+
+  String get couldNotOpenAgreement {
+    if (isSinhala) return 'ගිවිසුම විවෘත කළ නොහැකි විය';
+    return 'Could not open the agreement';
+  }
+
   String get addProfilePhoto {
     if (isSinhala) return 'පැතිකඩ ඡායාරූපය එක් කරන්න';
     return 'Add Profile Photo';
@@ -1930,7 +1952,8 @@ class AppLocalizations {
   }
 
   String addonJobsUntil(int remaining, int total, String date) {
-    if (isSinhala) return 'අමතර රැකියා $total න් $remaining ක් $date දක්වා ඉතිරියි';
+    if (isSinhala)
+      return 'අමතර රැකියා $total න් $remaining ක් $date දක්වා ඉතිරියි';
     return '$remaining of $total add-on jobs left until $date';
   }
 
@@ -2057,73 +2080,106 @@ class AppLocalizations {
     }
   }
 
-  String get payByBankTransfer {
-    if (isSinhala) return 'බැංකු මාරුවෙන් ගෙවන්න';
-    return 'Pay by bank transfer';
-  }
-
-  String bankTransferIntro(String amount, String item) {
-    if (isSinhala) return '$item සඳහා $amount පහත ගිණුමට මාරු කරන්න.';
-    return 'Transfer $amount for $item to the account below.';
-  }
-
-  String get bankName {
-    if (isSinhala) return 'බැංකුව';
-    return 'Bank';
-  }
-
-  String get accountName {
-    if (isSinhala) return 'ගිණුමේ නම';
-    return 'Account name';
-  }
-
-  String get accountNumber {
-    if (isSinhala) return 'ගිණුම් අංකය';
-    return 'Account number';
-  }
-
-  String get branch {
-    if (isSinhala) return 'ශාඛාව';
-    return 'Branch';
-  }
-
-  String get paymentReference {
-    if (isSinhala) return 'ගෙවීම් යොමු අංකය';
-    return 'Payment reference';
-  }
-
-  String get paymentReferenceHint {
-    if (isSinhala) {
-      return 'ඔබේ ගෙවීම හඳුනා ගැනීමට අපට හැකි වන පරිදි මාරු කිරීමේ විස්තරයට මෙම යොමු අංකය එක් කරන්න.';
-    }
-    return 'Add this reference to the transfer description so we can match your payment.';
-  }
-
-  String get bankTransferActivationNote {
-    if (isSinhala) {
-      return 'අපි මාරුව තහවුරු කළ පසු (සාමාන්‍යයෙන් එක් ව්‍යාපාරික දිනයක් ඇතුළත) ඔබේ සැලැස්ම සක්‍රිය වේ. එය සූදානම් වූ විට අපි ඔබට දැනුම් දෙන්නෙමු.';
-    }
-    return 'Your plan is updated once we confirm the transfer, usually within one business day. We\'ll notify you when it\'s done.';
-  }
-
-  String get bankDetailsUnavailable {
-    if (isSinhala) return 'බැංකු විස්තර දැනට ලබා ගත නොහැක. පසුව නැවත උත්සාහ කරන්න.';
-    return 'Bank details aren\'t available right now. Please try again later.';
-  }
-
-  String copiedToClipboard(String label) {
-    if (isSinhala) return '$label පිටපත් කරන ලදී';
-    return '$label copied';
-  }
-
   String get payNextMonth {
     if (isSinhala) return 'ඊළඟ මාසයට ගෙවන්න';
     return 'Pay next month';
   }
 
+  String get onlinePaymentsUnavailable {
+    if (isSinhala) {
+      return 'මාර්ගගත ගෙවීම් දැනට ලබා ගත නොහැක. පසුව නැවත උත්සාහ කරන්න.';
+    }
+    return 'Online payments aren\'t available right now. Please try again later.';
+  }
+
+  String get choosePaymentMethod {
+    if (isSinhala) return 'ගෙවීමේ ක්‍රමය තෝරන්න';
+    return 'How would you like to pay?';
+  }
+
+  String get payByCard {
+    if (isSinhala) return 'කාඩ්පතෙන් ගෙවන්න';
+    return 'Pay by card';
+  }
+
+  String get payByCardRecurringHint {
+    if (isSinhala) {
+      return 'සෑම මසකම ස්වයංක්‍රීයව අලුත් වේ. ඕනෑම වේලාවක අවලංගු කළ හැක.';
+    }
+    return 'Renews automatically each month. Cancel anytime.';
+  }
+
+  String get payByCardOnceHint {
+    if (isSinhala) return 'එක් වරක් ගෙවීමක්. වහාම සක්‍රිය වේ.';
+    return 'One-time payment. Active right away.';
+  }
+
+  String get cardPaymentProcessing {
+    if (isSinhala) {
+      return 'ගෙවීම ලැබුණි. ඔබේ සැලැස්ම සක්‍රිය කරමින්...';
+    }
+    return 'Payment received. Updating your plan...';
+  }
+
+  String get cardPaymentPending {
+    if (isSinhala) {
+      return 'ගෙවීම තහවුරු කරමින් පවතී. එය සූදානම් වූ විට අපි ඔබට දැනුම් දෙන්නෙමු.';
+    }
+    return 'We\'re still confirming your payment. We\'ll notify you when your plan is updated.';
+  }
+
+  String get cardPaymentCancelled {
+    if (isSinhala) return 'ගෙවීම අවලංගු කරන ලදී';
+    return 'Payment cancelled';
+  }
+
+  String get cardPaymentFailed {
+    if (isSinhala) return 'කාඩ්පත් ගෙවීම අසාර්ථක විය. නැවත උත්සාහ කරන්න.';
+    return 'Card payment failed. Please try again.';
+  }
+
+  String renewsOn(String date) {
+    if (isSinhala) return '$date දින කාඩ්පතෙන් ස්වයංක්‍රීයව අලුත් වේ';
+    return 'Renews automatically by card on $date';
+  }
+
+  String get renewsMonthly {
+    if (isSinhala) return 'සෑම මසකම කාඩ්පතෙන් ස්වයංක්‍රීයව අලුත් වේ';
+    return 'Renews automatically by card each month';
+  }
+
+  String get cancelAutoRenew {
+    if (isSinhala) return 'ස්වයංක්‍රීය අලුත් කිරීම නවත්වන්න';
+    return 'Cancel auto-renew';
+  }
+
+  String get cancelAutoRenewTitle {
+    if (isSinhala) return 'ස්වයංක්‍රීය අලුත් කිරීම නවත්වන්නද?';
+    return 'Stop automatic renewal?';
+  }
+
+  String cancelAutoRenewMessage(String date) {
+    if (isSinhala) {
+      return 'ඔබේ කාඩ්පතෙන් තවදුරටත් අය නොකෙරේ. ඔබේ සැලැස්ම $date දක්වා පවතී.';
+    }
+    return 'Your card won\'t be charged again. Your plan stays until $date.';
+  }
+
+  String get keepAutoRenew {
+    if (isSinhala) return 'තබා ගන්න';
+    return 'Keep it';
+  }
+
+  String get autoRenewCancelled {
+    if (isSinhala) return 'ස්වයංක්‍රීය අලුත් කිරීම නවත්වන ලදී';
+    return 'Automatic renewal stopped';
+  }
+
   String prepaidMonths(int count) {
     if (isSinhala) return 'ඉදිරි මාස $count ක් සඳහා ගෙවා ඇත';
-    return count == 1 ? 'Next month is paid' : 'Paid for the next $count months';
+    return count == 1
+        ? 'Next month is paid'
+        : 'Paid for the next $count months';
   }
 }
 

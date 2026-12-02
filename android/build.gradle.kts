@@ -6,6 +6,8 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // PayHere Android SDK (payhere_mobilesdk_flutter)
+        maven { url = uri("https://jitpack.io") }
     }
 }
 

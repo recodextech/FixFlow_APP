@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:payhere_mobilesdk_flutter/payhere_mobilesdk_flutter.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
@@ -16,9 +17,10 @@ import '../widgets/app_toast.dart';
 
 /// Contractor plan, monthly job quota, plans and add-on packs.
 ///
-/// Plans and add-ons are paid by bank transfer with the contractor's payment
-/// reference. The app only shows where to pay: an admin records the transfer,
-/// and the push notification that follows refreshes this screen.
+/// Plans and add-ons are paid by card (PayHere). Monthly plans paid by card
+/// renew each month until cancelled. The app never activates a plan itself:
+/// payment-engine does once PayHere notifies it, and the
+/// push notification that follows refreshes this screen.
 class SubscriptionScreen extends StatefulWidget {
   /// Defaults to the signed-in contractor.
   final String? contractorId;
@@ -36,6 +38,21 @@ class SubscriptionScreen extends StatefulWidget {
 
   static const routeName = '/subscription';
 
+  /// The PayHere SDK payment object from the backend checkout. The hash is
+  /// for the web checkout only, and the SDK wants a double amount.
+  static Map<String, dynamic> payHerePaymentObject(
+    Map<String, dynamic> checkout,
+  ) {
+    final payment = Map<String, dynamic>.from(checkout)..remove('hash');
+    final amount = payment['amount'];
+    payment['amount'] = amount is num
+        ? amount.toDouble()
+        : double.tryParse('$amount') ?? 0;
+    payment['sandbox'] = payment['sandbox'] == true;
+    payment.removeWhere((_, value) => value == null);
+    return payment;
+  }
+
   @override
   State<SubscriptionScreen> createState() => _SubscriptionScreenState();
 }
@@ -48,9 +65,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   bool _loading = true;
   Object? _loadError;
 
-  /// Plan code whose bank details are loading.
+  /// Plan code whose card payment is loading.
   String? _busyPlanCode;
-  BankTransferDetails? _bank;
+  bool _cancellingAutoRenew = false;
 
   String? get _contractorId =>
       widget.contractorId ?? PreferencesService().getContractorId();
@@ -106,69 +123,71 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   }
 
   // ---------------------------------------------------------------------------
-  // Bank transfer
+  // Payment method
   // ---------------------------------------------------------------------------
 
-  Future<void> _showBankTransfer(Plan plan) async {
-    final contractorId = _contractorId;
-    if (contractorId == null || _busyPlanCode != null) return;
+  /// Confirms the card payment. Card (PayHere) is the only payment method.
+  Future<void> _pay(Plan plan, Subscription subscription) async {
+    if (_busyPlanCode != null) return;
     final loc = _loc;
-
-    var bank = _bank;
-    if (bank == null) {
-      setState(() => _busyPlanCode = plan.code);
-      try {
-        bank = await ApiService().getBankTransferDetails(
-          contractorId: contractorId,
-          accountId: _accountId,
-        );
-        _bank = bank;
-      } catch (error) {
-        if (mounted) {
-          AppToast.fromError(
-            error,
-            loc: loc,
-            fallback: loc.bankDetailsUnavailable,
-          );
-        }
-        return;
-      } finally {
-        if (mounted) setState(() => _busyPlanCode = null);
-      }
-    }
-    if (!mounted) return;
-    if (!bank.isConfigured) {
-      AppToast.info(loc.bankDetailsUnavailable);
+    if (!subscription.cardPayments) {
+      AppToast.info(loc.onlinePaymentsUnavailable);
       return;
     }
-    final details = bank;
-    await showModalBottomSheet<void>(
+    final method = await showModalBottomSheet<_PayMethod>(
       context: context,
-      isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => _buildBankSheet(ctx, loc, plan, details),
+      builder: (ctx) => _buildPayMethodSheet(ctx, loc, plan),
     );
+    if (!mounted) return;
+    if (method == _PayMethod.card) await _payByCard(plan);
   }
 
-  void _copy(AppLocalizations loc, String label, String value) {
-    Clipboard.setData(ClipboardData(text: value));
-    AppToast.success(loc.copiedToClipboard(label));
-  }
-
-  Widget _buildBankSheet(
+  Widget _buildPayMethodSheet(
     BuildContext ctx,
     AppLocalizations loc,
     Plan plan,
-    BankTransferDetails bank,
   ) {
-    final currency = plan.currency.isNotEmpty ? plan.currency : bank.currency;
-    final amount = _formatPrice(plan.price, currency);
+    Widget option(
+      _PayMethod method,
+      IconData icon,
+      String title,
+      String subtitle,
+    ) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: AppColors.gray0,
+          borderRadius: BorderRadius.circular(12),
+          child: ListTile(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            leading: Icon(icon, color: AppColors.orange),
+            title: Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: AppColors.text,
+              ),
+            ),
+            subtitle: Text(
+              subtitle,
+              style: const TextStyle(fontSize: 12, color: AppColors.text2),
+            ),
+            trailing: const Icon(Icons.chevron_right, color: AppColors.text3),
+            onTap: () => Navigator.pop(ctx, method),
+          ),
+        ),
+      );
+    }
+
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -185,58 +204,24 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              loc.payByBankTransfer,
+              loc.choosePaymentMethod,
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
                 color: AppColors.text,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
-              loc.bankTransferIntro(amount, plan.name),
+              '${plan.name} · ${_formatPrice(plan.price, plan.currency)}',
               style: const TextStyle(fontSize: 13, color: AppColors.text2),
             ),
             const SizedBox(height: 16),
-            _buildReferenceBox(loc, bank.reference),
-            const SizedBox(height: 16),
-            _buildBankRow(
-              loc,
-              loc.amount,
-              amount,
-              copyValue: plan.price.toStringAsFixed(2),
-            ),
-            if (bank.bankName.isNotEmpty)
-              _buildBankRow(loc, loc.bankName, bank.bankName),
-            if (bank.branch.isNotEmpty)
-              _buildBankRow(loc, loc.branch, bank.branch),
-            if (bank.accountName.isNotEmpty)
-              _buildBankRow(loc, loc.accountName, bank.accountName),
-            _buildBankRow(
-              loc,
-              loc.accountNumber,
-              bank.accountNumber,
-              copyValue: bank.accountNumber,
-            ),
-            const SizedBox(height: 16),
-            _buildNotice(
-              loc.bankTransferActivationNote,
-              icon: Icons.info_outline,
-              color: AppColors.blue,
-              background: AppColors.bluePale,
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(ctx),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.orange,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: Text(loc.done),
+            option(
+              _PayMethod.card,
+              Icons.credit_card,
+              loc.payByCard,
+              plan.isAddon ? loc.payByCardOnceHint : loc.payByCardRecurringHint,
             ),
           ],
         ),
@@ -244,89 +229,107 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     );
   }
 
-  Widget _buildReferenceBox(AppLocalizations loc, String reference) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.orangePale,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.orange.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            loc.paymentReference,
-            style: const TextStyle(fontSize: 12, color: AppColors.text2),
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: SelectableText(
-                  reference,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.5,
-                    color: AppColors.text,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: loc.paymentReference,
-                onPressed: () => _copy(loc, loc.paymentReference, reference),
-                icon: const Icon(Icons.copy, color: AppColors.orange),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            loc.paymentReferenceHint,
-            style: const TextStyle(fontSize: 12, color: AppColors.text2),
-          ),
-        ],
-      ),
-    );
+  // ---------------------------------------------------------------------------
+  // Card (PayHere)
+  // ---------------------------------------------------------------------------
+
+  Future<void> _payByCard(Plan plan) async {
+    final contractorId = _contractorId;
+    if (contractorId == null || _busyPlanCode != null) return;
+    final loc = _loc;
+    setState(() => _busyPlanCode = plan.code);
+
+    final _CardResult result;
+    try {
+      final checkout = await ApiService().startPayHereCheckout(
+        contractorId: contractorId,
+        planCode: plan.code,
+        accountId: _accountId,
+      );
+      final completer = Completer<_CardResult>();
+      PayHere.startPayment(
+        SubscriptionScreen.payHerePaymentObject(checkout),
+        (_) => completer.complete(const _CardResult(_CardOutcome.completed)),
+        (error) => completer.complete(_CardResult(_CardOutcome.failed, error)),
+        () => completer.complete(const _CardResult(_CardOutcome.dismissed)),
+      );
+      result = await completer.future;
+    } catch (error) {
+      if (mounted) {
+        AppToast.fromError(error, loc: loc, fallback: loc.cardPaymentFailed);
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _busyPlanCode = null);
+    }
+    if (!mounted) return;
+
+    switch (result.outcome) {
+      case _CardOutcome.completed:
+        AppToast.info(loc.cardPaymentProcessing);
+        await _waitForPlanUpdate();
+      case _CardOutcome.dismissed:
+        AppToast.info(loc.cardPaymentCancelled);
+      case _CardOutcome.failed:
+        debugPrint('PayHere payment failed: ${result.message}');
+        AppToast.error(loc.cardPaymentFailed);
+    }
   }
 
-  Widget _buildBankRow(
-    AppLocalizations loc,
-    String label,
-    String value, {
-    String? copyValue,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              label,
-              style: const TextStyle(fontSize: 13, color: AppColors.text3),
-            ),
+  /// PayHere tells payment-engine about the payment a moment after the SDK
+  /// returns, so reload a few times until the subscription changes.
+  Future<void> _waitForPlanUpdate() async {
+    String snapshot(Subscription? s) => jsonEncode(s?.toJson());
+    final before = snapshot(_store.subscription.value);
+    for (var attempt = 0; attempt < 6; attempt++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (!mounted) return;
+      final now = await _store.refresh(contractorId: _contractorId);
+      if (now != null && snapshot(now) != before) return;
+    }
+    if (mounted) AppToast.info(_loc.cardPaymentPending);
+  }
+
+  Future<void> _confirmCancelAutoRenew(Subscription subscription) async {
+    final contractorId = _contractorId;
+    if (contractorId == null || _cancellingAutoRenew) return;
+    final loc = _loc;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(loc.cancelAutoRenewTitle),
+        content: Text(
+          loc.cancelAutoRenewMessage(
+            _formatDate(subscription.currentPeriodEnd),
           ),
-          Expanded(
-            child: SelectableText(
-              value,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppColors.text,
-              ),
-            ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(loc.keepAutoRenew),
           ),
-          if (copyValue != null)
-            IconButton(
-              tooltip: label,
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _copy(loc, label, copyValue),
-              icon: const Icon(Icons.copy, size: 18, color: AppColors.text3),
-            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.red),
+            child: Text(loc.cancelAutoRenew),
+          ),
         ],
       ),
     );
+    if (confirmed != true || !mounted) return;
+    setState(() => _cancellingAutoRenew = true);
+    try {
+      final updated = await ApiService().cancelAutoRenew(
+        contractorId: contractorId,
+        accountId: _accountId,
+      );
+      _store.subscription.value = updated;
+      AppToast.success(loc.autoRenewCancelled);
+    } catch (error) {
+      if (mounted) AppToast.fromError(error, loc: loc);
+    } finally {
+      if (mounted) setState(() => _cancellingAutoRenew = false);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -399,7 +402,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         _buildSectionTitle(loc.extraJobs, subtitle: loc.extraJobsSubtitle),
         const SizedBox(height: 12),
         for (final addon in _addons) ...[
-          _buildAddonCard(loc, addon),
+          _buildAddonCard(loc, addon, subscription),
           const SizedBox(height: 12),
         ],
       ],
@@ -666,27 +669,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               style: const TextStyle(fontSize: 12, color: AppColors.text3),
             ),
           ],
-          if (subscription.paymentReference.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Text(
-                  '${loc.paymentReference}: ',
-                  style: const TextStyle(fontSize: 12, color: AppColors.text3),
-                ),
-                Flexible(
-                  child: SelectableText(
-                    subscription.paymentReference,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.text,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
           if (subscription.prepaidPeriods > 0) ...[
             const SizedBox(height: 12),
             _buildNotice(
@@ -696,7 +678,38 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               background: AppColors.greenPale,
             ),
           ],
-          if (!subscription.isFree && subscription.prepaidPeriods == 0) ...[
+          if (subscription.autoRenew != null) ...[
+            const SizedBox(height: 12),
+            _buildNotice(
+              subscription.autoRenew!.upcomingDate() != null
+                  ? loc.renewsOn(
+                      _formatDate(subscription.autoRenew!.upcomingDate()),
+                    )
+                  : loc.renewsMonthly,
+              icon: Icons.autorenew,
+              color: AppColors.green,
+              background: AppColors.greenPale,
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _cancellingAutoRenew
+                    ? null
+                    : () => _confirmCancelAutoRenew(subscription),
+                style: TextButton.styleFrom(foregroundColor: AppColors.red),
+                child: _cancellingAutoRenew
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(loc.cancelAutoRenew),
+              ),
+            ),
+          ],
+          if (!subscription.isFree &&
+              subscription.prepaidPeriods == 0 &&
+              subscription.autoRenew == null) ...[
             const SizedBox(height: 12),
             _buildNotice(
               loc.planEndsOn(_formatDate(subscription.currentPeriodEnd)),
@@ -718,7 +731,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final isCurrent = plan.code == subscription.plan.code;
     final busy = _busyPlanCode == plan.code;
     final String? actionLabel;
-    if (plan.isFree) {
+    final renewing = subscription.autoRenew?.planCode == plan.code;
+    if (plan.isFree || renewing) {
+      // a plan renewing by card is charged automatically each month
       actionLabel = null;
     } else if (isCurrent) {
       // paying for the current plan again pays for the next month
@@ -801,7 +816,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           if (actionLabel != null)
             ElevatedButton(
               onPressed: _busyPlanCode == null
-                  ? () => _showBankTransfer(plan)
+                  ? () => _pay(plan, subscription)
                   : null,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.orange,
@@ -826,7 +841,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     );
   }
 
-  Widget _buildAddonCard(AppLocalizations loc, Plan addon) {
+  Widget _buildAddonCard(
+    AppLocalizations loc,
+    Plan addon,
+    Subscription subscription,
+  ) {
     final busy = _busyPlanCode == addon.code;
     return Container(
       decoration: _cardDecoration,
@@ -867,27 +886,45 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          OutlinedButton(
-            onPressed: _busyPlanCode == null
-                ? () => _showBankTransfer(addon)
-                : null,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.blue,
-              side: const BorderSide(color: AppColors.blue),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+          // Flexible so a long label ("Buy 15 more jobs", or Sinhala) wraps instead of
+          // squeezing the pack name on narrow phones
+          Flexible(
+            child: OutlinedButton(
+              onPressed: _busyPlanCode == null
+                  ? () => _pay(addon, subscription)
+                  : null,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.blue,
+                side: const BorderSide(color: AppColors.blue),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
+              child: busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(
+                      loc.buyMoreJobs(addon.jobLimit),
+                      textAlign: TextAlign.center,
+                    ),
             ),
-            child: busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(loc.buyMoreJobs(addon.jobLimit)),
           ),
         ],
       ),
     );
   }
+}
+
+enum _PayMethod { card }
+
+enum _CardOutcome { completed, failed, dismissed }
+
+class _CardResult {
+  final _CardOutcome outcome;
+  final String? message;
+
+  const _CardResult(this.outcome, [this.message]);
 }

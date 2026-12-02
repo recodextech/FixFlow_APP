@@ -153,6 +153,58 @@ class AddonPack {
   };
 }
 
+/// A card payment (PayHere) that renews the monthly plan each month.
+class AutoRenew {
+  final String provider;
+  final String planCode;
+  final double amount;
+  final String currency;
+
+  /// Next charge date, when PayHere has told us.
+  final DateTime? nextDate;
+
+  const AutoRenew({
+    required this.provider,
+    required this.planCode,
+    required this.amount,
+    required this.currency,
+    this.nextDate,
+  });
+
+  /// The next charge date when it is still ahead, null otherwise. PayHere
+  /// sends the date of the charge it is about to make; the sandbox charges a
+  /// test renewal straight away and sends today's date, which would read as
+  /// "renews today" for a month that is already paid.
+  DateTime? upcomingDate({DateTime? now}) {
+    final next = nextDate;
+    if (next == null) return null;
+    final today = now ?? DateTime.now();
+    final nextDay = DateTime(next.year, next.month, next.day);
+    final todayDay = DateTime(today.year, today.month, today.day);
+    return nextDay.isAfter(todayDay) ? next : null;
+  }
+
+  factory AutoRenew.fromJson(Map<String, dynamic> json) {
+    final next = json['next_date']?.toString() ?? '';
+    return AutoRenew(
+      provider: json['provider']?.toString() ?? '',
+      planCode: json['plan_code']?.toString() ?? '',
+      amount: _toDouble(json['amount']),
+      currency: json['currency']?.toString() ?? '',
+      nextDate: next.isEmpty ? null : DateTime.tryParse(next),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'provider': provider,
+    'plan_code': planCode,
+    'amount': amount,
+    'currency': currency,
+    if (nextDate != null)
+      'next_date': nextDate!.toIso8601String().substring(0, 10),
+  };
+}
+
 class Subscription {
   final String id;
   final String status;
@@ -177,6 +229,12 @@ class Subscription {
 
   final List<AddonPack> addons;
 
+  /// The card payment renewing the monthly plan, null when it doesn't renew.
+  final AutoRenew? autoRenew;
+
+  /// Whether plans and add-ons can be paid by card (PayHere).
+  final bool cardPayments;
+
   const Subscription({
     required this.id,
     required this.status,
@@ -189,6 +247,8 @@ class Subscription {
     this.paymentReference = '',
     this.prepaidPeriods = 0,
     this.addons = const [],
+    this.autoRenew,
+    this.cardPayments = false,
   });
 
   int get totalJobs => jobLimit + addonJobs;
@@ -202,6 +262,7 @@ class Subscription {
         ? PlanSnapshot.fromJson(planJson)
         : const PlanSnapshot(code: '', price: 0, currency: '', jobLimit: 0);
     final addonsJson = json['addons'];
+    final autoRenewJson = json['auto_renew'];
     return Subscription(
       id: json['id']?.toString() ?? '',
       status: json['status']?.toString() ?? '',
@@ -221,6 +282,10 @@ class Subscription {
                 .map(AddonPack.fromJson)
                 .toList()
           : const [],
+      autoRenew: autoRenewJson is Map<String, dynamic>
+          ? AutoRenew.fromJson(autoRenewJson)
+          : null,
+      cardPayments: json['card_payments'] == true,
     );
   }
 
@@ -236,40 +301,9 @@ class Subscription {
     'payment_reference': paymentReference,
     'prepaid_periods': prepaidPeriods,
     'addons': addons.map((a) => a.toJson()).toList(),
+    'auto_renew': autoRenew?.toJson(),
+    'card_payments': cardPayments,
   };
-}
-
-/// The bank account plans and add-ons are paid into, and the contractor's
-/// reference. An admin activates the plan once the transfer arrives.
-class BankTransferDetails {
-  final String bankName;
-  final String accountName;
-  final String accountNumber;
-  final String branch;
-  final String reference;
-  final String currency;
-
-  const BankTransferDetails({
-    required this.bankName,
-    required this.accountName,
-    required this.accountNumber,
-    required this.branch,
-    required this.reference,
-    required this.currency,
-  });
-
-  bool get isConfigured => accountNumber.trim().isNotEmpty;
-
-  factory BankTransferDetails.fromJson(Map<String, dynamic> json) {
-    return BankTransferDetails(
-      bankName: json['bank_name']?.toString() ?? '',
-      accountName: json['account_name']?.toString() ?? '',
-      accountNumber: json['account_number']?.toString() ?? '',
-      branch: json['branch']?.toString() ?? '',
-      reference: json['reference']?.toString() ?? '',
-      currency: json['currency']?.toString() ?? '',
-    );
-  }
 }
 
 /// Sample data used when payment-engine isn't reachable, so the screens can
@@ -286,22 +320,40 @@ class SubscriptionSamples {
       jobLimit: 2,
     ),
     Plan(
-      id: 'sample-basic',
-      code: 'BASIC',
+      id: 'sample-starter',
+      code: 'STARTER',
       kind: PlanKind.subscription,
-      name: 'Basic',
-      price: 1500,
+      name: 'Starter',
+      price: 990,
       currency: 'LKR',
-      jobLimit: 10,
+      jobLimit: 8,
+    ),
+    Plan(
+      id: 'sample-growth',
+      code: 'GROWTH',
+      kind: PlanKind.subscription,
+      name: 'Growth',
+      price: 1990,
+      currency: 'LKR',
+      jobLimit: 20,
     ),
     Plan(
       id: 'sample-pro',
       code: 'PRO',
       kind: PlanKind.subscription,
       name: 'Pro',
-      price: 3500,
+      price: 3990,
       currency: 'LKR',
-      jobLimit: 30,
+      jobLimit: 50,
+    ),
+    Plan(
+      id: 'sample-business',
+      code: 'BUSINESS',
+      kind: PlanKind.subscription,
+      name: 'Business',
+      price: 7990,
+      currency: 'LKR',
+      jobLimit: 120,
     ),
   ];
 
@@ -311,9 +363,18 @@ class SubscriptionSamples {
       code: 'ADDON_5',
       kind: PlanKind.addon,
       name: '5 extra jobs',
-      price: 750,
+      price: 650,
       currency: 'LKR',
       jobLimit: 5,
+    ),
+    Plan(
+      id: 'sample-addon-15',
+      code: 'ADDON_15',
+      kind: PlanKind.addon,
+      name: '15 extra jobs',
+      price: 1650,
+      currency: 'LKR',
+      jobLimit: 15,
     ),
   ];
 

@@ -156,9 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final workerFirstName = _getFirstName(workerName);
     final contractorFirstName = _getFirstName(contractorName);
 
-    final loc = AppLocalizations.of(
-      Provider.of<LanguageProvider>(context, listen: false).locale,
-    );
+    final loc = AppLocalizations.of(context.watch<LanguageProvider>().locale);
 
     return Scaffold(
       body: Container(
@@ -495,9 +493,7 @@ class _AboutUsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final loc = AppLocalizations.of(
-      Provider.of<LanguageProvider>(context, listen: false).locale,
-    );
+    final loc = AppLocalizations.of(context.watch<LanguageProvider>().locale);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
@@ -687,9 +683,7 @@ class _WhoAreYouText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final loc = AppLocalizations.of(
-      Provider.of<LanguageProvider>(context, listen: false).locale,
-    );
+    final loc = AppLocalizations.of(context.watch<LanguageProvider>().locale);
     return Text(
       loc.whoAreYou,
       style: const TextStyle(
@@ -708,9 +702,7 @@ class _LogoutButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final loc = AppLocalizations.of(
-      Provider.of<LanguageProvider>(context, listen: false).locale,
-    );
+    final loc = AppLocalizations.of(context.watch<LanguageProvider>().locale);
     return SizedBox(
       width: double.infinity,
       height: 48,
