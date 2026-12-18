@@ -17,8 +17,9 @@ import '../widgets/app_toast.dart';
 
 /// Contractor plan, monthly job quota, plans and add-on packs.
 ///
-/// Plans and add-ons are paid by card (PayHere). Monthly plans paid by card
-/// renew each month until cancelled. The app never activates a plan itself:
+/// Plans and add-ons are paid by card (PayHere), always as one-time payments:
+/// a monthly plan paid by card pays one month, and paying it again pays the
+/// next month in advance. The app never activates a plan itself:
 /// payment-engine does once PayHere notifies it, and the
 /// push notification that follows refreshes this screen.
 class SubscriptionScreen extends StatefulWidget {
@@ -67,7 +68,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   /// Plan code whose card payment is loading.
   String? _busyPlanCode;
-  bool _cancellingAutoRenew = false;
 
   String? get _contractorId =>
       widget.contractorId ?? PreferencesService().getContractorId();
@@ -221,7 +221,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               _PayMethod.card,
               Icons.credit_card,
               loc.payByCard,
-              plan.isAddon ? loc.payByCardOnceHint : loc.payByCardRecurringHint,
+              plan.isAddon ? loc.payByCardOnceHint : loc.payByCardMonthHint,
             ),
           ],
         ),
@@ -288,48 +288,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       if (now != null && snapshot(now) != before) return;
     }
     if (mounted) AppToast.info(_loc.cardPaymentPending);
-  }
-
-  Future<void> _confirmCancelAutoRenew(Subscription subscription) async {
-    final contractorId = _contractorId;
-    if (contractorId == null || _cancellingAutoRenew) return;
-    final loc = _loc;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(loc.cancelAutoRenewTitle),
-        content: Text(
-          loc.cancelAutoRenewMessage(
-            _formatDate(subscription.currentPeriodEnd),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(loc.keepAutoRenew),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.red),
-            child: Text(loc.cancelAutoRenew),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() => _cancellingAutoRenew = true);
-    try {
-      final updated = await ApiService().cancelAutoRenew(
-        contractorId: contractorId,
-        accountId: _accountId,
-      );
-      _store.subscription.value = updated;
-      AppToast.success(loc.autoRenewCancelled);
-    } catch (error) {
-      if (mounted) AppToast.fromError(error, loc: loc);
-    } finally {
-      if (mounted) setState(() => _cancellingAutoRenew = false);
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -678,38 +636,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               background: AppColors.greenPale,
             ),
           ],
-          if (subscription.autoRenew != null) ...[
-            const SizedBox(height: 12),
-            _buildNotice(
-              subscription.autoRenew!.upcomingDate() != null
-                  ? loc.renewsOn(
-                      _formatDate(subscription.autoRenew!.upcomingDate()),
-                    )
-                  : loc.renewsMonthly,
-              icon: Icons.autorenew,
-              color: AppColors.green,
-              background: AppColors.greenPale,
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _cancellingAutoRenew
-                    ? null
-                    : () => _confirmCancelAutoRenew(subscription),
-                style: TextButton.styleFrom(foregroundColor: AppColors.red),
-                child: _cancellingAutoRenew
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(loc.cancelAutoRenew),
-              ),
-            ),
-          ],
-          if (!subscription.isFree &&
-              subscription.prepaidPeriods == 0 &&
-              subscription.autoRenew == null) ...[
+          if (!subscription.isFree && subscription.prepaidPeriods == 0) ...[
             const SizedBox(height: 12),
             _buildNotice(
               loc.planEndsOn(_formatDate(subscription.currentPeriodEnd)),
@@ -731,9 +658,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final isCurrent = plan.code == subscription.plan.code;
     final busy = _busyPlanCode == plan.code;
     final String? actionLabel;
-    final renewing = subscription.autoRenew?.planCode == plan.code;
-    if (plan.isFree || renewing) {
-      // a plan renewing by card is charged automatically each month
+    if (plan.isFree) {
       actionLabel = null;
     } else if (isCurrent) {
       // paying for the current plan again pays for the next month

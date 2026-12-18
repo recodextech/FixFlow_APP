@@ -8,7 +8,6 @@ import 'package:fixflow_app/services/preferences_service.dart';
 import 'package:fixflow_app/services/subscription_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -49,7 +48,7 @@ void main() {
       expect(sub.currentPeriodEnd!.millisecondsSinceEpoch, 1764892800000);
     });
 
-    test('parses card auto renewal', () {
+    test('parses card payments and ignores a legacy auto renewal', () {
       final sub = Subscription.fromJson({
         'id': 's1',
         'status': 'ACTIVE',
@@ -61,47 +60,14 @@ void main() {
         },
         'remaining_jobs': 20,
         'card_payments': true,
-        'auto_renew': {
-          'provider': 'PAYHERE',
-          'plan_code': 'GROWTH',
-          'amount': 1990,
-          'currency': 'LKR',
-          'next_date': '2026-12-28',
-          'payment_id': 'p1',
-        },
+        // sent for card payments started before they became one-time
+        'auto_renew': {'provider': 'PAYHERE', 'plan_code': 'GROWTH'},
       });
       expect(sub.cardPayments, isTrue);
-      expect(sub.autoRenew!.planCode, 'GROWTH');
-      expect(sub.autoRenew!.nextDate, DateTime(2026, 12, 28));
       final roundTrip = Subscription.fromJson(sub.toJson());
-      expect(roundTrip.autoRenew!.nextDate, DateTime(2026, 12, 28));
       expect(roundTrip.cardPayments, isTrue);
-
-      final none = Subscription.fromJson({'auto_renew': null});
-      expect(none.autoRenew, isNull);
-      expect(none.cardPayments, isFalse);
-    });
-
-    test('shows a renewal date only while it is ahead', () {
-      AutoRenew renewing(DateTime? next) => AutoRenew(
-        provider: 'PAYHERE',
-        planCode: 'STARTER',
-        amount: 990,
-        currency: 'LKR',
-        nextDate: next,
-      );
-      final now = DateTime(2026, 11, 29, 9, 30);
-      expect(
-        renewing(DateTime(2026, 12, 29)).upcomingDate(now: now),
-        DateTime(2026, 12, 29),
-      );
-      // the sandbox charges its test renewal at once and sends today's date
-      expect(renewing(DateTime(2026, 11, 29)).upcomingDate(now: now), isNull);
-      expect(renewing(DateTime(2026, 11, 28)).upcomingDate(now: now), isNull);
-      expect(renewing(null).upcomingDate(now: now), isNull);
-      // parsed from the backend's YYYY-MM-DD
-      final parsed = AutoRenew.fromJson({'next_date': '2026-11-29'});
-      expect(parsed.upcomingDate(now: now), isNull);
+      expect(roundTrip.toJson().containsKey('auto_renew'), isFalse);
+      expect(Subscription.fromJson({}).cardPayments, isFalse);
     });
 
     test('builds the PayHere payment object from the checkout', () {
@@ -111,14 +77,12 @@ void main() {
         'order_id': 'o1',
         'amount': 1990,
         'currency': 'LKR',
-        'recurrence': '1 Month',
-        'duration': 'Forever',
         'hash': 'ABC',
       });
       expect(payment['amount'], isA<double>());
       expect(payment['amount'], 1990.0);
       expect(payment.containsKey('hash'), isFalse);
-      expect(payment['recurrence'], '1 Month');
+      expect(payment.containsKey('recurrence'), isFalse);
       expect(payment['sandbox'], isTrue);
     });
 
@@ -265,7 +229,7 @@ void main() {
       expect(find.textContaining('Ends on'), findsNothing);
     });
 
-    Subscription cardSubscription({AutoRenew? autoRenew}) {
+    Subscription cardSubscription() {
       final now = DateTime.now().toUtc();
       return Subscription(
         id: 's1',
@@ -282,7 +246,6 @@ void main() {
         remainingJobs: 20,
         paymentReference: 'AA1111111',
         cardPayments: true,
-        autoRenew: autoRenew,
       );
     }
 
@@ -294,74 +257,26 @@ void main() {
       expect(find.text('How would you like to pay?'), findsOneWidget);
       expect(find.text('Pay by card'), findsOneWidget);
       expect(
-        find.text('Renews automatically each month. Cancel anytime.'),
+        find.text(
+          'One-time payment for one month. It doesn\'t renew automatically.',
+        ),
         findsOneWidget,
       );
       expect(find.text('Pay by bank transfer'), findsNothing);
     });
 
-    testWidgets('a plan renewing by card shows the renewal and can cancel it', (
+    testWidgets('a plan paid by card shows when it ends, with no auto-renew', (
       tester,
     ) async {
-      final today = DateTime.now();
-      final next = DateTime(today.year, today.month, today.day + 30);
-      await pumpScreen(
-        tester,
-        cached: cardSubscription(
-          autoRenew: AutoRenew(
-            provider: 'PAYHERE',
-            planCode: 'GROWTH',
-            amount: 1990,
-            currency: 'LKR',
-            nextDate: next,
-          ),
-        ),
-      );
+      await pumpScreen(tester, cached: cardSubscription());
 
+      expect(find.textContaining('Ends on'), findsOneWidget);
+      expect(find.textContaining('Renews automatically'), findsNothing);
+      expect(find.text('Cancel auto-renew'), findsNothing);
       expect(
-        find.text(
-          'Renews automatically by card on ${DateFormat('d MMM yyyy').format(next)}',
-        ),
+        find.widgetWithText(ElevatedButton, 'Pay next month'),
         findsOneWidget,
       );
-      expect(find.text('Cancel auto-renew'), findsOneWidget);
-      // renewing by card: the plan doesn't end with this month
-      expect(find.textContaining('Ends on'), findsNothing);
-
-      await tester.tap(find.text('Cancel auto-renew'));
-      await tester.pumpAndSettle();
-      expect(find.text('Stop automatic renewal?'), findsOneWidget);
-      await tester.tap(find.text('Keep it'));
-      await tester.pumpAndSettle();
-      expect(find.text('Stop automatic renewal?'), findsNothing);
     });
-
-    testWidgets(
-      'a renewal date of today, as the sandbox sends, shows no date',
-      (tester) async {
-        final today = DateTime.now();
-        await pumpScreen(
-          tester,
-          cached: cardSubscription(
-            autoRenew: AutoRenew(
-              provider: 'PAYHERE',
-              planCode: 'GROWTH',
-              amount: 1990,
-              currency: 'LKR',
-              nextDate: DateTime(today.year, today.month, today.day),
-            ),
-          ),
-        );
-
-        expect(
-          find.text('Renews automatically by card each month'),
-          findsOneWidget,
-        );
-        expect(
-          find.textContaining('Renews automatically by card on'),
-          findsNothing,
-        );
-      },
-    );
   });
 }

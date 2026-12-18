@@ -1519,8 +1519,8 @@ class ApiService {
   }
 
   /// Starts a card payment (PayHere) for a plan or add-on pack. Returns the
-  /// payment object for `PayHere.startPayment`. Monthly plans come back as
-  /// recurring payments that renew each month.
+  /// payment object for `PayHere.startPayment`. Every card payment is a
+  /// one-time payment: a monthly plan pays one month.
   Future<Map<String, dynamic>> startPayHereCheckout({
     required String contractorId,
     required String planCode,
@@ -1544,33 +1544,6 @@ class ApiService {
     }
 
     return jsonDecode(response.body) as Map<String, dynamic>;
-  }
-
-  /// Stops the card payments renewing the monthly plan. The plan stays until
-  /// the paid month ends.
-  Future<Subscription> cancelAutoRenew({
-    required String contractorId,
-    String? accountId,
-  }) async {
-    final response = await _sendWithAuthRetry(
-      method: 'POST',
-      uri: Uri.parse(
-        '$_gatewayUrl$_paymentPath/contractor/$contractorId/subscription/auto-renew/cancel',
-      ),
-      accountId: accountId,
-      traceId: _buildTraceId(),
-    );
-
-    if (response.statusCode != 200) {
-      throw _buildApiException(
-        fallbackMessage: 'Failed to cancel automatic renewal',
-        response: response,
-      );
-    }
-
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    final inner = data['subscription'];
-    return Subscription.fromJson(inner is Map<String, dynamic> ? inner : data);
   }
 
   // ---------------------------------------------------------------------------

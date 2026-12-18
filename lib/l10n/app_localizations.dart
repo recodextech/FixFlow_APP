@@ -2102,11 +2102,11 @@ class AppLocalizations {
     return 'Pay by card';
   }
 
-  String get payByCardRecurringHint {
+  String get payByCardMonthHint {
     if (isSinhala) {
-      return 'සෑම මසකම ස්වයංක්‍රීයව අලුත් වේ. ඕනෑම වේලාවක අවලංගු කළ හැක.';
+      return 'මාසයක් සඳහා එක් වරක් ගෙවීමක්. ස්වයංක්‍රීයව අලුත් නොවේ.';
     }
-    return 'Renews automatically each month. Cancel anytime.';
+    return 'One-time payment for one month. It doesn\'t renew automatically.';
   }
 
   String get payByCardOnceHint {
@@ -2136,43 +2136,6 @@ class AppLocalizations {
   String get cardPaymentFailed {
     if (isSinhala) return 'කාඩ්පත් ගෙවීම අසාර්ථක විය. නැවත උත්සාහ කරන්න.';
     return 'Card payment failed. Please try again.';
-  }
-
-  String renewsOn(String date) {
-    if (isSinhala) return '$date දින කාඩ්පතෙන් ස්වයංක්‍රීයව අලුත් වේ';
-    return 'Renews automatically by card on $date';
-  }
-
-  String get renewsMonthly {
-    if (isSinhala) return 'සෑම මසකම කාඩ්පතෙන් ස්වයංක්‍රීයව අලුත් වේ';
-    return 'Renews automatically by card each month';
-  }
-
-  String get cancelAutoRenew {
-    if (isSinhala) return 'ස්වයංක්‍රීය අලුත් කිරීම නවත්වන්න';
-    return 'Cancel auto-renew';
-  }
-
-  String get cancelAutoRenewTitle {
-    if (isSinhala) return 'ස්වයංක්‍රීය අලුත් කිරීම නවත්වන්නද?';
-    return 'Stop automatic renewal?';
-  }
-
-  String cancelAutoRenewMessage(String date) {
-    if (isSinhala) {
-      return 'ඔබේ කාඩ්පතෙන් තවදුරටත් අය නොකෙරේ. ඔබේ සැලැස්ම $date දක්වා පවතී.';
-    }
-    return 'Your card won\'t be charged again. Your plan stays until $date.';
-  }
-
-  String get keepAutoRenew {
-    if (isSinhala) return 'තබා ගන්න';
-    return 'Keep it';
-  }
-
-  String get autoRenewCancelled {
-    if (isSinhala) return 'ස්වයංක්‍රීය අලුත් කිරීම නවත්වන ලදී';
-    return 'Automatic renewal stopped';
   }
 
   String prepaidMonths(int count) {
